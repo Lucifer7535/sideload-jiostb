@@ -62,6 +62,8 @@ Once you execute Stage 1, the script performs several quality-of-life modificati
   * [11. Verify the ADB Connection](#step-11-verify-the-adb-connection)
   * [12. Teardown & Reset](#step-12-teardown--reset)
 * [How to Install Apps via ADB](#-how-to-install-apps-via-adb)
+* [Mic Fix for Sideloaded Apps (MicBridge)](#-mic-fix-for-sideloaded-apps-micbridge)
+* [Ad Blocking Without Breaking Time Sync](#-ad-blocking-without-breaking-time-sync)
 * [Advanced CLI Options](#-advanced-cli-options)
 * [Credits & Acknowledgments](#-credits--acknowledgments)
 
@@ -277,29 +279,72 @@ Simulating Full CWMP Chain (Synthetic Inform)...
 
 ### Step 10: Execute Stage 1
 
-Make sure Docker, Technitium, and the proxy listener from Step 8 are all still running, then list the devices GenieACS can see:
+Make sure Docker, Technitium, and the proxy listener from Step 8 are still running. The script re-checks the whole chain and can start `pass_front.py` on its own if nothing is listening, but **JHS owners must start `./jhs/run_acs.sh` first** — an auto-started proxy uses the default JMSC/JMSB certificate chain (`tls/acs_chain.pem`) and the JHS handshake will fail.
+
+#### 10.1 List the devices GenieACS can see
 
 ```bash
 ./stage1.sh --list-devices
 ```
 
-You should see two entries: the simulated test device created by `doctor.py --simulate`, and your real STB.
+This runs the quick health check first, then lists every device in GenieACS. `ONLINE` means the device phoned home within the last **15 minutes**; anything older is shown as `STALE (Xm ago)`.
+
+If exactly one device is online, the script selects it automatically:
 
 ```text
 [2/6] Finding device in GenieACS...
-  1 online, 2 total:
-    1) 000000-TEST%2DJioSTB-SIMULATED%2D9999  [STALE (25m ago)]  <-- Simulated device from doctor.py
-    2) CCF55F-JHSD200-RFLSBBII2242025          [ONLINE]           <-- Your real STB
+  Auto-selected device: CCF55F-JHSD200-RFLSBBII2242025
 ```
 
-Select your STB when prompted, then run the full script:
+If there are several (or none), you get a prompt:
 
-```bash
-./stage1.sh
+```text
+  1 online, 2 total:
+    1) 000000-TEST-JioSTB-SIMULATED-9999  [STALE (25m ago)]
+    2) CCF55F-JHSD200-RFLSBBII2242025     [ONLINE]
 ```
 
 > [!NOTE]
-> Avoid `./stage1.sh --tasks-only` for this flow; it does not work reliably. Run the full script and let it queue the tasks itself.
+> `doctor.py --simulate` deletes its simulated test device when it finishes, so a normal run shows **only your real STB**. A leftover `TEST-JioSTB-SIMULATED` entry just means an earlier cleanup failed.
+
+At the prompt, enter the device **number**, a **serial number**, or `wait` (polls for a new Inform for up to 10 minutes). You can also skip the prompt entirely with `--device <FULL_ID>` or `--serial <SN>`.
+
+#### 10.2 Run the full script (Recommended)
+
+```bash
+./stage1.sh --stb-ip 192.168.29.128
+```
+
+Use the static IP you assigned in Step 3. Without `--stb-ip` the script asks for it; you can also export `STB_IP=192.168.29.128` beforehand.
+
+What each phase does:
+
+1. `[1/6]` — checks curl, Python, ADB and the GenieACS NBI, then starts `pass_front.py` if ports 8443/9443 are not already listening (log: `tls/pass_front.log`, PID: `tls/pass_front.pid`).
+2. `[2/6]` — discovers/selects the STB.
+3. `[3/6]` — queues a full `refreshObject` so GenieACS knows every parameter.
+4. `[4/6]` — queues `USBDebugging=true`, debug validity to 2037, and `FOTA.Disable` / `FOTA.DowngradeEnable` (downgrade validity to 2037).
+5. `[5/6]` — connects to `STB_IP:5555` (retries every 5 seconds for about 5 minutes) and waits up to 120 seconds for the RSA prompt on the TV.
+6. `[6/6]` — post-setup over ADB: Developer Options, OTA services disabled (`com.jio.*` and `com.iwedia.*`), staged updates cleared, Jio Ad Service uninstalled, bundled APKs installed in priority order, Monet set as home with the stock launcher suspended/disabled, and permissions granted to Shevery/Shizuku.
+
+#### 10.3 Power-cycle at the right moment (critical)
+
+TR-069 tasks only apply during a boot Inform, so the timing matters:
+
+* **Single run:** as soon as `[5/6]` prints `Trying adb.exe connect …`, unplug the STB from the wall, wait 5 seconds, and plug it back in. The script keeps retrying for ~5 minutes, so the box normally finishes booting inside that window. Accept the RSA prompt on the TV when it appears. If the script times out, wait for the box to finish booting and re-run with `--skip-prereqs --stb-ip <IP>`.
+* **Another Approach: Two-phase (If don't want to run full script):**
+
+  ```bash
+  ./stage1.sh --tasks-only
+  # cold power-cycle the STB now, then wait for a full boot
+  ./stage1.sh --skip-prereqs --stb-ip 192.168.29.128
+  ```
+
+  `--tasks-only` queues the TR-069 tasks and exits before the ADB stage. It is a supported fallback — `jhs/run_acs.sh` suggests exactly this flow.
+
+Re-running is safe: `queue_task_once` skips tasks that are already queued. Use `./stage1.sh --tasks` to inspect the queue and `./stage1.sh --clear-tasks` to reset it.
+
+> [!NOTE]
+> A **stale** device is fine — the tasks queue up and apply on the next boot, which is why the cold power-cycle below is mandatory.
 
 > [!IMPORTANT]
 > **A cold power-cycle is mandatory (unplug the wall power):**
@@ -309,7 +354,16 @@ Select your STB when prompted, then run the full script:
 > 2. Wait 5 seconds, then plug it back in.
 > 3. Let it boot up completely.
 
-Once the STB finishes booting, it will display a prompt asking you to allow the connection. Accept it.
+> [!WARNING]
+> **Leave TR-069 enabled unless you know why you need otherwise.** The script skips disabling `com.jio.tr069client` by default. The opt-in flag `--yes-disable-tr069` also blocks remote app triggers, but on some firmware it prevents ADB port 5555 from surviving future reboots. **Never use it on JHS boxes** — their boot process uses TR-069 to re-assert `USBDebugging`.
+
+> [!NOTE]
+> **Bundled APKs are installed automatically.** Stage 1 installs every `*.apk` in the repo root except AnExplorer/Stremio, in the order Monet → Shevery/Shizuku → everything else. Keep the folder clean, and use `adb install` (see below) for anything you add later.
+
+
+#### 10.5 After a successful run
+
+`pass_front.py` is left running on purpose so the STB can keep informing; stop it with `./stage1.sh --stop` when you are done (Ctrl+C during the script stops it immediately). Then continue to Step 11 to confirm ADB and accept the key prompt.
 
 ### Step 11: Verify the ADB Connection
 
@@ -365,6 +419,157 @@ Because the built-in package installer UI is disabled on the STB, install any An
 
 > [!TIP]
 > If `adb install` fails with `INSTALL_FAILED_*`, add `-r` to replace an existing copy (`adb install -r "app.apk"`), and double-check that the APK is built for Android TV / your box's CPU architecture.
+
+---
+
+## 🎙 Mic Fix for Sideloaded Apps (MicBridge)
+
+On the JHSD200 the remote's microphone only works in Jio/preset apps. In anything sideloaded (SmartTube, Nuvio, Kodi, Jellyfin, …) the mic opens the Jio voice overlay and the result is dropped. **MicBridge** fixes that without root. Source and APK live in [`micbridge/`](micbridge/).
+
+### Why it is broken
+
+- The mic key reports `KEYCODE_VOICE_ASSIST` (231, scan code 217) and is hard-wired in the system keylayout. The firmware's `IWediaJioPodsHelper` intercepts it in `system_server` and hard-launches `com.android.app.jio.voiceassist`.
+- That app is the only client the Jio speech service accepts: a second `SpeechRecognizer` gets `concurrent startListening received - ignoring this call`, and the Jio app can crash.
+- Neither the keylayout nor the voice component can be changed on a production build (`pm disable-user` returns `SecurityException: Shell cannot change component state`), and accessibility services cannot consume the key event.
+
+### How MicBridge works
+
+1. The firmware launches the Jio voice overlay as usual and you speak normally.
+2. MicBridge's accessibility service detects the overlay and reads the recognised text from `com.android.app.jio.voiceassist:id/voiceStatesView`, waiting until the text is stable or the result banner appears.
+3. It closes the overlay with `GLOBAL_ACTION_BACK`.
+4. It types the text into the app that was in the foreground: the focused text field, otherwise the first editable field, otherwise it clicks the first node whose label contains "Search" and retries.
+5. SmartTube uses a dedicated path because its search box is a `StreamingTextView` rather than an editable field.
+
+Routing is global with a blocklist. These keep their stock behaviour: everything in `Settings.Global remote_app_list` (JioTV+, Hotstar, Netflix, Prime Video, `com.jio.yt`, Zee5, SonyLIV, …), all `com.jio.*` / `com.jiostb.*` / `com.iwedia.*` packages, Settings, SystemUI, the launcher and the voice app itself.
+
+The same APK also registers a handler for `RecognizerIntent.ACTION_RECOGNIZE_SPEECH`, which this firmware is missing entirely. That is what makes in-app mic buttons (such as SmartTube's search orb) work too.
+
+> [!NOTE]
+> The Jio voice overlay still flashes for ~2–4 s on every press. The firmware always starts it, and hiding it would require root.
+
+### Install
+
+```bash
+adb connect <STB_IP>:5555
+adb install -r -g micbridge/micbridge.apk
+```
+
+`-g` grants the microphone permission up front; `-r` replaces an existing copy.
+
+### Enable the accessibility service
+
+Installing an APK kills the accessibility binding, so re-enable it after every `adb install`. Keep the two stock services (`com.iwedia.ledmanager/...KeyEventMonitorService` and `com.klevico.monet/...LauncherAccessibilityService`) in the list — replacing the list with only MicBridge will break the remote and launcher keys.
+
+```bash
+CUR=$(adb shell settings get secure enabled_accessibility_services | tr -d '\r')
+if [ -z "$CUR" ] || [ "$CUR" = "null" ]; then
+  NEW="dev.dedsec.micbridge/.MicA11yService"
+else
+  NEW="$CUR:dev.dedsec.micbridge/.MicA11yService"
+fi
+adb shell settings put secure enabled_accessibility_services "$NEW"
+adb shell settings put secure accessibility_enabled 0
+adb shell settings put secure accessibility_enabled 1
+```
+
+Check that it bound:
+
+```bash
+adb shell settings get secure enabled_accessibility_services
+adb logcat -s MicBridge
+# I MicBridge: service connected; flags=114
+# I MicBridge: remote_app_list entries=27
+```
+
+### Test
+
+Press the mic key in SmartTube or Nuvio and speak. You can also inject a query without speaking:
+
+```bash
+adb shell am broadcast -a dev.dedsec.micbridge.TEST --es target com.nuvio.tv --es query "hello"
+```
+
+Expected: the app opens its search screen if needed and the text appears in the field. The same log is written to `/sdcard/Android/data/dev.dedsec.micbridge/files/micbridge.log`.
+
+Also confirm that a Jio/preset app still behaves exactly as before, and that the launcher/Settings do nothing extra.
+
+### Build from source
+
+`micbridge/build.sh` builds the APK directly with the SDK build-tools (no Gradle). It needs JDK 17, build-tools `30.0.3` and platform `android-30`:
+
+```bash
+export JAVA_HOME=/path/to/jdk-17
+export SDK=/path/to/android-sdk      # must contain build-tools/30.0.3 and platforms/android-30
+cd micbridge
+./build.sh                            # -> micbridge.apk, signed with micbridge.keystore
+```
+
+### Which apps are blocked
+
+The blocklist is read from `Settings.Global remote_app_list`, so it follows whatever Jio has registered. On this box that list also contains user-installed apps added to the Jio launcher (for example **TVExplorer** and **Shevery**), so those are left alone. To include them, edit `isBlocked()` in `micbridge/app/src/main/java/dev/dedsec/micbridge/MicA11yService.java` and rebuild.
+
+### Rollback
+
+```bash
+CUR=$(adb shell settings get secure enabled_accessibility_services | tr -d '\r')
+NEW=$(printf '%s' "$CUR" | sed 's#:dev.dedsec.micbridge/.MicA11yService##; s#dev.dedsec.micbridge/.MicA11yService:##; s#^dev.dedsec.micbridge/.MicA11yService$##')
+adb shell settings put secure enabled_accessibility_services "$NEW"
+adb uninstall dev.dedsec.micbridge
+```
+
+Uninstalling leaves the stock mic path untouched, so Jio apps keep working.
+
+---
+
+## 🚫 Ad Blocking Without Breaking Time Sync
+
+Run this **after Step 12 (Teardown)**, once the STB is back on your normal router/DHCP. During the setup the box must keep using your PC's Technitium DNS (Steps 3–9).
+
+### Why ad blocking can break the clock
+
+The box does not keep reliable time across a full power cut; after a cold boot it depends on NTP. A filtering resolver (AdGuard, Pi-hole, …) can refuse or rewrite the NTP hostname the box asks for. When that happens `auto_time` never syncs, the clock sits near the epoch, and everything that validates certificates or DRM fails — Netflix/Hotstar refuse to play and logins fail with TLS errors.
+
+The fix is to keep the ad-blocking resolver but give NTP a **raw IP**, so no DNS lookup is involved.
+
+### Configure
+
+```bash
+adb connect <STB_IP>:5555
+
+# AdGuard DNS over TLS (encrypted, ad blocking)
+adb shell settings put global private_dns_mode hostname
+adb shell settings put global private_dns_specifier dns.adguard.com
+
+# NTP by raw IP: no DNS, so the filter cannot block it
+adb shell settings put global ntp_server 162.159.200.1
+
+# Keep automatic time and time zone
+adb shell settings put global auto_time 1
+adb shell settings put global auto_time_zone 1
+```
+
+`162.159.200.1` is Cloudflare's anycast NTP address. `dns.adguard-dns.com` is the newer name for `dns.adguard.com` and resolves to the same servers.
+
+Private DNS applies at the OS level, so it does not conflict with the DNS server your router hands out, and it does not touch the Technitium setup used during Stage 1.
+
+### Verify
+
+```bash
+adb shell settings get global private_dns_mode       # hostname
+adb shell settings get global private_dns_specifier  # dns.adguard.com
+adb shell settings get global ntp_server             # 162.159.200.1
+adb shell date
+```
+
+Then cold-boot: unplug the box, wait ~5 seconds, plug it back in, wait for the home screen and run `adb shell date` again. It should show the correct local time with no manual step, and in-app/launcher ads should be gone.
+
+### Rollback
+
+```bash
+adb shell settings put global private_dns_mode off
+```
+
+The raw-IP `ntp_server` is harmless to leave in place; to restore the firmware default, use `adb shell settings delete global ntp_server`.
 
 ---
 

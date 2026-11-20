@@ -1,0 +1,6 @@
+# CocoIndex Code (ccc)
+/.cocoindex_code/
+
+# MicBridge build output
+/micbridge/build/
+/micbridge/micbridge.apk.idsig
