@@ -424,7 +424,10 @@ Because the built-in package installer UI is disabled on the STB, install any An
 
 ## 🎙 Mic Fix for Sideloaded Apps (MicBridge)
 
-On the JHSD200 the remote's microphone only works in Jio/preset apps. In anything sideloaded (SmartTube, Nuvio, Kodi, Jellyfin, …) the mic opens the Jio voice overlay and the result is dropped. **MicBridge** fixes that without root. Source and APK live in [`micbridge/`](micbridge/).
+On the JHSD200 the remote's microphone only works in Jio/preset apps. In anything sideloaded (SmartTube, Nuvio, Kodi, Jellyfin, …) the mic opens the Jio voice overlay and the result is dropped. **MicBridge** fixes that without root.
+
+> [!TIP]
+> MicBridge now has its own repository with source, issues and release builds: **[github.com/Lucifer7535/micbridge](https://github.com/Lucifer7535/micbridge)**. The copy in [`micbridge/`](micbridge/) is kept in sync for convenience.
 
 ### Why it is broken
 
