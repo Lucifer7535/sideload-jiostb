@@ -426,6 +426,10 @@ Because the built-in package installer UI is disabled on the STB, install any An
 
 On the JHSD200 the remote's microphone only works in Jio/preset apps. In anything sideloaded (SmartTube, Nuvio, Kodi, Jellyfin, …) the mic opens the Jio voice overlay and the result is dropped. **MicBridge** fixes that without root.
 
+![MicBridge demo: the mic key is pressed in SmartTube, the Jio voice overlay appears, and "hello" lands in the search box](micbridge/docs/demo.gif)
+
+*Press mic in SmartTube → say "hello" → the text lands in the search box and results load.*
+
 > [!TIP]
 > MicBridge now has its own repository with source, issues and release builds: **[github.com/Lucifer7535/micbridge](https://github.com/Lucifer7535/micbridge)**. The copy in [`micbridge/`](micbridge/) is kept in sync for convenience.
 
