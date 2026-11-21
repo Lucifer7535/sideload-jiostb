@@ -469,17 +469,17 @@ adb install -r -g micbridge/micbridge.apk
 
 ### Enable the accessibility service
 
-Installing an APK kills the accessibility binding, so re-enable it after every `adb install`. Keep the two stock services (`com.iwedia.ledmanager/...KeyEventMonitorService` and `com.klevico.monet/...LauncherAccessibilityService`) in the list — replacing the list with only MicBridge will break the remote and launcher keys.
+Installing an APK kills the accessibility binding, so re-enable it after every `adb install`. Keep whatever stock services are already in the list (on this box `com.iwedia.ledmanager/...KeyEventMonitorService` and `com.klevico.monet/...LauncherAccessibilityService`) — replacing the list with only MicBridge will break the remote and launcher keys.
 
 ```bash
 CUR=$(adb shell settings get secure enabled_accessibility_services | tr -d '\r')
-if [ -z "$CUR" ] || [ "$CUR" = "null" ]; then
-  NEW="dev.dedsec.micbridge/.MicA11yService"
-else
-  NEW="$CUR:dev.dedsec.micbridge/.MicA11yService"
-fi
-adb shell settings put secure enabled_accessibility_services "$NEW"
+case "$CUR" in
+  *dev.dedsec.micbridge*) NEW="$CUR" ;;
+  ""|null) NEW="dev.dedsec.micbridge/.MicA11yService" ;;
+  *) NEW="$CUR:dev.dedsec.micbridge/.MicA11yService" ;;
+esac
 adb shell settings put secure accessibility_enabled 0
+adb shell settings put secure enabled_accessibility_services "$NEW"
 adb shell settings put secure accessibility_enabled 1
 ```
 
