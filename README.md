@@ -444,10 +444,14 @@ On the JHSD200 the remote's microphone only works in Jio/preset apps. In anythin
 1. The firmware launches the Jio voice overlay as usual and you speak normally.
 2. MicBridge's accessibility service detects the overlay and reads the recognised text from `com.android.app.jio.voiceassist:id/voiceStatesView`, waiting until the text is stable or the result banner appears.
 3. It closes the overlay with `GLOBAL_ACTION_BACK`.
-4. It types the text into the app that was in the foreground: the focused text field, otherwise the first editable field, otherwise it clicks the first node whose label contains "Search" and retries.
-5. SmartTube uses a dedicated path because its search box is a `StreamingTextView` rather than an editable field.
+4. It types the text into the app that was in the foreground: the focused text field, otherwise the first editable field, otherwise a Leanback search box (`StreamingTextView`/`SearchEditText` or an id like `lb_search_text_editor`), otherwise it clicks the first node whose label contains "Search" and retries.
+5. SmartTube, TizenTube and other Leanback apps all use that generic path now; there is no per-app special case.
 
-Routing is global with a blocklist. These keep their stock behaviour: everything in `Settings.Global remote_app_list` (JioTV+, Hotstar, Netflix, Prime Video, `com.jio.yt`, Zee5, SonyLIV, …), all `com.jio.*` / `com.jiostb.*` / `com.iwedia.*` packages, Settings, SystemUI, the launcher and the voice app itself.
+Routing is global with a blocklist. These keep their stock behaviour: the Jio/preset apps (JioTV+, Hotstar, Netflix, Prime Video, `com.jio.yt`, Zee5, SonyLIV, Sun NXT, …), all `com.jio.*` / `com.jiostb.*` / `com.jiotv.*` / `com.iwedia.*` packages, Settings, SystemUI, the current launcher and the voice app itself. Everything else is handled — **including apps the Jio launcher added to `Settings.Global remote_app_list`** (TVExplorer, Shevery, …). `micbridge_allow` overrides the list without a rebuild:
+
+```bash
+adb shell settings put global micbridge_allow "com.jio.yt,com.example.*"
+```
 
 The same APK also registers a handler for `RecognizerIntent.ACTION_RECOGNIZE_SPEECH`, which this firmware is missing entirely. That is what makes in-app mic buttons (such as SmartTube's search orb) work too.
 
@@ -484,8 +488,8 @@ Check that it bound:
 ```bash
 adb shell settings get secure enabled_accessibility_services
 adb logcat -s MicBridge
-# I MicBridge: service connected; flags=114
-# I MicBridge: remote_app_list entries=27
+# I MicBridge: service connected; flags=114 home=com.klevico.monet
+# I MicBridge: blocklist: Jio/preset + launcher + Settings/SystemUI; allow=
 ```
 
 ### Test
@@ -513,7 +517,14 @@ cd micbridge
 
 ### Which apps are blocked
 
-The blocklist is read from `Settings.Global remote_app_list`, so it follows whatever Jio has registered. On this box that list also contains user-installed apps added to the Jio launcher (for example **TVExplorer** and **Shevery**), so those are left alone. To include them, edit `isBlocked()` in `micbridge/app/src/main/java/dev/dedsec/micbridge/MicA11yService.java` and rebuild.
+The blocklist is now the explicit Jio/preset set in `MicA11yService.java` plus the current launcher, Settings, SystemUI and the voice app — **not** everything in `Settings.Global remote_app_list`. Version 1.0 did block that whole list, which silently disabled the mic for user-installed apps pinned to the Jio launcher (TVExplorer, Shevery, …). To force any package back into the generic flow without rebuilding:
+
+```bash
+adb shell settings put global micbridge_allow "com.jio.yt,com.example.*"   # trailing * = prefix
+adb shell settings delete global micbridge_allow                          # clear
+```
+
+`micbridge_allow` is read live; it always wins over the built-in list.
 
 ### Rollback
 
