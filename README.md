@@ -442,12 +442,12 @@ On the JHSD200 the remote's microphone only works in Jio/preset apps. In anythin
 ### How MicBridge works
 
 1. The firmware launches the Jio voice overlay as usual and you speak normally.
-2. MicBridge's accessibility service detects the overlay and reads the recognised text from `com.android.app.jio.voiceassist:id/voiceStatesView`, waiting until the text is stable or the result banner appears.
+2. MicBridge's accessibility service detects the overlay — from the window event, from its own poll after the mic key, or from Jio's text events — and reads the recognised text from `com.android.app.jio.voiceassist` (`voiceStatesView` and a few alternate ids), waiting until the text is stable or the result banner appears.
 3. It closes the overlay with `GLOBAL_ACTION_BACK`.
 4. It types the text into the app that was in the foreground: the focused text field, otherwise the first editable field, otherwise a Leanback search box (`StreamingTextView`/`SearchEditText` or an id like `lb_search_text_editor`), otherwise it clicks the first node whose label contains "Search" and retries.
-5. SmartTube, TizenTube and other Leanback apps all use that generic path now; there is no per-app special case.
+5. If the app exposes no text field at all, it opens the app's own search results with a deep link: `youtube.com/results?search_query=…` for TizenTube/Cobalt YouTube builds, `app.primevideo.com/search?phrase=…` for Prime Video, a Google search for supported browsers. Field delivery is always tried first, so SmartTube and TV Bro keep their normal behaviour.
 
-Routing is global with a blocklist. These keep their stock behaviour: the Jio/preset apps (JioTV+, Hotstar, Netflix, Prime Video, `com.jio.yt`, Zee5, SonyLIV, Sun NXT, …), all `com.jio.*` / `com.jiostb.*` / `com.jiotv.*` / `com.iwedia.*` packages, Settings, SystemUI, the current launcher and the voice app itself. Everything else is handled — **including apps the Jio launcher added to `Settings.Global remote_app_list`** (TVExplorer, Shevery, …). `micbridge_allow` overrides the list without a rebuild:
+Routing is global with a blocklist. These keep their stock behaviour: the Jio/preset apps (JioTV+, Hotstar, Netflix, `com.jio.yt`, Zee5, SonyLIV, Sun NXT, …), all `com.jio.*` / `com.jiostb.*` / `com.jiotv.*` / `com.iwedia.*` packages, Settings, SystemUI, the current launcher and the voice app itself. TizenTube and Prime Video are handled through their search deep links; Prime shows its profile picker once per search. Everything else is handled — **including apps the Jio launcher added to `Settings.Global remote_app_list`** (TVExplorer, Shevery, …). `micbridge_allow` overrides the list without a rebuild:
 
 ```bash
 adb shell settings put global micbridge_allow "com.jio.yt,com.example.*"
@@ -525,6 +525,17 @@ adb shell settings delete global micbridge_allow                          # clea
 ```
 
 `micbridge_allow` is read live; it always wins over the built-in list.
+
+To force a package back to the stock behaviour, or add a search URL for an app that has no text field, without rebuilding:
+
+```bash
+adb shell settings put global micbridge_block "com.example.app,com.other.*"
+adb shell settings put global micbridge_search "com.example.app=https://example.com/search?q=%s"
+adb shell settings delete global micbridge_block
+adb shell settings delete global micbridge_search
+```
+
+`micbridge_search` entries are separated by `;` or newlines; `%s` receives the URL-encoded query and is only used after field delivery fails.
 
 ### Rollback
 
