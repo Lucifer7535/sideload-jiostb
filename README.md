@@ -501,7 +501,13 @@ Press the mic key in SmartTube or Nuvio and speak. You can also inject a query w
 adb shell am broadcast -a dev.dedsec.micbridge.TEST --es target com.nuvio.tv --es query "hello"
 ```
 
-Expected: the app opens its search screen if needed and the text appears in the field. The same log is written to `/sdcard/Android/data/dev.dedsec.micbridge/files/micbridge.log`.
+Expected: the app opens its search screen if needed and the text appears in the field. For a multi-word query, wrap the whole remote command, because `adb shell` re-splits its arguments:
+
+```bash
+adb shell "am broadcast -a dev.dedsec.micbridge.TEST --es target com.zee5.aosp --es query 'the boys'"
+```
+
+The same log is written to `/sdcard/Android/data/dev.dedsec.micbridge/files/micbridge.log`.
 
 Also confirm that a Jio/preset app still behaves exactly as before, and that the launcher/Settings do nothing extra.
 
