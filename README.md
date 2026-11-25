@@ -444,14 +444,15 @@ On the JHSD200 the remote's microphone only works in Jio/preset apps. In anythin
 1. The firmware launches the Jio voice overlay as usual and you speak normally.
 2. MicBridge's accessibility service detects the overlay — from the window event, from its own poll after the mic key, or from Jio's text events — and reads the recognised text from `com.android.app.jio.voiceassist` (`voiceStatesView` and a few alternate ids), waiting until the text is stable or the result banner appears.
 3. It closes the overlay with `GLOBAL_ACTION_BACK`.
-4. It types the text into the app that was in the foreground: the focused text field, otherwise the first editable field, otherwise a Leanback search box (`StreamingTextView`/`SearchEditText` or an id like `lb_search_text_editor`), otherwise it clicks the first node whose label contains "Search" and retries.
-5. If the app exposes no text field at all, it opens the app's own search results with a deep link: `youtube.com/results?search_query=…` for TizenTube/Cobalt YouTube builds, `app.primevideo.com/search?phrase=…` for Prime Video, a Google search for supported browsers. Field delivery is always tried first, so SmartTube and TV Bro keep their normal behaviour.
+4. It types the text into the app that was in the foreground: the focused text field, otherwise the first editable field, otherwise a Leanback search box (`StreamingTextView`/`SearchEditText` or an id like `lb_search_text_editor`). A plain `EditText` is submitted with the app's own search button, so in-app search screens work too.
+5. Otherwise it clicks a search entry: a node whose label/id mentions "Search", or the collapsed icon-only left rail that apps such as Zee5 use. It then retries on the screen that opens and types there.
+6. If the app exposes no text field and no search entry at all, it opens the app's own search results with a deep link: `youtube.com/results?search_query=…` for TizenTube/Cobalt YouTube builds, `app.primevideo.com/search?phrase=…` for Prime Video, a Google search for supported browsers. Field delivery is always tried first, so SmartTube and TV Bro keep their normal behaviour.
 
-Routing is global with a blocklist. These keep their stock behaviour: the Jio/preset apps (JioTV+, Hotstar, Netflix, `com.jio.yt`, Zee5, SonyLIV, Sun NXT, …), all `com.jio.*` / `com.jiostb.*` / `com.jiotv.*` / `com.iwedia.*` packages, Settings, SystemUI, the current launcher and the voice app itself. TizenTube and Prime Video are handled through their search deep links; Prime's profile picker is answered automatically (it presses OK on the highlighted profile, i.e. the last one used) and covered by a "Searching Prime Video…" card. Everything else is handled — **including apps the Jio launcher added to `Settings.Global remote_app_list`** (TVExplorer, Shevery, …). `micbridge_allow` overrides the list without a rebuild:
+Routing is global: every app gets the mic **except** the Jio presets (JioTV+, Hotstar, Netflix, Zee5, SonyLIV, Sun NXT, …, all `com.jio.*` / `com.jiostb.*` / `com.jiotv.*`), Settings, SystemUI, `com.iwedia.*`, the current launcher and the voice app. The presets are left alone by default because their own mic button already works, but you can tick them on in the on-TV settings screen; the system apps can never be enabled. TizenTube and Prime Video are handled through their search deep links; Prime's profile picker is answered automatically (it presses OK on the highlighted profile, i.e. the last one used) and covered by a "Searching Prime Video…" card. Everything else is handled — **including apps the Jio launcher added to `Settings.Global remote_app_list`** (TVExplorer, Shevery, …).
 
-```bash
-adb shell settings put global micbridge_allow "com.jio.yt,com.example.*"
-```
+### Pick apps on the TV
+
+Version 1.4 adds a remote-friendly settings app (also in the launcher as **MicBridge**). Choose **All apps** (default) or **Only selected apps** (a pure allowlist seeded from the current selection), then press OK on a row to toggle that app. Changes apply on the next mic press — no restart, no adb. The header shows whether the accessibility service is bound.
 
 The same APK also registers a handler for `RecognizerIntent.ACTION_RECOGNIZE_SPEECH`, which this firmware is missing entirely. That is what makes in-app mic buttons (such as SmartTube's search orb) work too.
 
@@ -489,7 +490,7 @@ Check that it bound:
 adb shell settings get secure enabled_accessibility_services
 adb logcat -s MicBridge
 # I MicBridge: service connected; flags=114 home=com.klevico.monet
-# I MicBridge: blocklist: Jio/preset + launcher + Settings/SystemUI; allow=
+# I MicBridge: rules: mode=all enabled=0 disabled=0; allow= block= search=
 ```
 
 ### Test
@@ -515,16 +516,18 @@ cd micbridge
 ./build.sh                            # -> micbridge.apk, signed with micbridge.keystore
 ```
 
-### Which apps are blocked
+### Routing rules and overrides
 
-The blocklist is now the explicit Jio/preset set in `MicA11yService.java` plus the current launcher, Settings, SystemUI and the voice app — **not** everything in `Settings.Global remote_app_list`. Version 1.0 did block that whole list, which silently disabled the mic for user-installed apps pinned to the Jio launcher (TVExplorer, Shevery, …). To force any package back into the generic flow without rebuilding:
+The lists live in `micbridge/app/src/main/java/dev/dedsec/micbridge/Rules.java`: `CORE_EXACT`/`CORE_PREFIX` are never routed, `PRESET_EXACT`/`PRESET_PREFIX` are off by default and can be enabled in the settings app. This is deliberately **not** everything in `Settings.Global remote_app_list`: version 1.0 blocked that whole list, which silently disabled the mic for user-installed apps pinned to the Jio launcher (TVExplorer, Shevery, …).
+
+These `Settings.Global` keys are live overrides on top of the TV settings screen — useful for scripts or when the UI is unreachable. `micbridge_allow` wins, then `micbridge_block`, then the stored selection:
 
 ```bash
 adb shell settings put global micbridge_allow "com.jio.yt,com.example.*"   # trailing * = prefix
 adb shell settings delete global micbridge_allow                          # clear
 ```
 
-`micbridge_allow` is read live; it always wins over the built-in list.
+`micbridge_allow` is read live; it always wins over the stored selection and the preset rules.
 
 To force a package back to the stock behaviour, or add a search URL for an app that has no text field, without rebuilding:
 
