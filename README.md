@@ -448,29 +448,41 @@ On the JHSD200 the remote's microphone only works in Jio/preset apps. In anythin
 5. Otherwise it clicks a search entry: a node whose label/id mentions "Search", or the collapsed icon-only left rail that apps such as Zee5 use. It then retries on the screen that opens and types there.
 6. If the app exposes no text field and no search entry at all, it opens the app's own search results with a deep link: `youtube.com/results?search_query=…` for TizenTube/Cobalt YouTube builds, `app.primevideo.com/search?phrase=…` for Prime Video, a Google search for supported browsers. Field delivery is always tried first, so SmartTube and TV Bro keep their normal behaviour.
 
-Routing is global: every app gets the mic **except** the Jio presets (JioTV+, Hotstar, Netflix, Zee5, SonyLIV, Sun NXT, …, all `com.jio.*` / `com.jiostb.*` / `com.jiotv.*`), Settings, SystemUI, `com.iwedia.*`, the current launcher and the voice app. The presets are left alone by default because their own mic button already works, but you can tick them on in the on-TV settings screen; the system apps can never be enabled. TizenTube and Prime Video are handled through their search deep links; Prime's profile picker is answered automatically (it presses OK on the highlighted profile, i.e. the last one used) and covered by a "Searching Prime Video…" card. Everything else is handled — **including apps the Jio launcher added to `Settings.Global remote_app_list`** (TVExplorer, Shevery, …).
+Routing is global: every app gets the mic **except** the Jio presets (JioTV+, Hotstar, Netflix, Zee5, SonyLIV, Sun NXT, …, all `com.jio.*` / `com.jiostb.*` / `com.jiotv.*`), Settings, SystemUI, `com.iwedia.*`, the current launcher and the voice app. The presets are left alone by default because their own mic button already works, but you can tick them on in the on-TV settings screen; the system apps can never be enabled. TizenTube and Prime Video are handled through their search deep links; Prime's profile picker is answered automatically (it presses OK on the highlighted profile, i.e. the last one used) and stays covered by the MicBridge card. Everything else is handled — **including apps the Jio launcher added to `Settings.Global remote_app_list`** (TVExplorer, Shevery, …).
+
+### The listening card
+
+For every routed app the stock Jio screen is replaced by a full-screen card:
+
+- **Listening…** with an animated voice indicator and the live transcript as Jio recognises it.
+- **Searching “…”** with the final query once the text stabilises.
+- It fades as soon as the text is typed or the app's search is launched, so it never covers the results.
+
+The card is an accessibility overlay: it cannot be focused or touched, so it never steals the mic key. The bars are decorative — Jio owns the microphone while listening, so MicBridge cannot read the audio level. If your Jio build only exposes the final text, you see the animation until the query appears. Jio/preset apps keep the stock overlay.
 
 ### Pick apps on the TV
 
-Version 1.4 adds a remote-friendly settings app (also in the launcher as **MicBridge**). Choose **All apps** (default) or **Only selected apps** (a pure allowlist seeded from the current selection), then press OK on a row to toggle that app. Changes apply on the next mic press — no restart, no adb. The header shows whether the accessibility service is bound.
+The settings app (in the launcher as **MicBridge**) is remote friendly. Choose **All apps** (default) or **Only selected apps** (a pure allowlist seeded from the current selection), then press OK on a row to toggle that app. Changes apply on the next mic press — no restart, no adb.
+
+The first time you open it, a setup card asks for the microphone and opens the firmware's settings for the one accessibility toggle. Afterwards it shows both statuses and can reopen either setting.
 
 The same APK also registers a handler for `RecognizerIntent.ACTION_RECOGNIZE_SPEECH`, which this firmware is missing entirely. That is what makes in-app mic buttons (such as SmartTube's search orb) work too.
 
 > [!NOTE]
-> The Jio voice overlay still flashes for ~2–4 s on every press. The firmware always starts it, and hiding it would require root.
+> The Jio voice overlay still starts on every press. The firmware always starts it, and hiding it would require root. On routed apps MicBridge covers it with its own card; Jio/preset apps keep stock behaviour.
 
 ### Install
 
 ```bash
 adb connect <STB_IP>:5555
-adb install -r -g micbridge/micbridge.apk
+adb install -r micbridge/micbridge.apk
 ```
 
-`-g` grants the microphone permission up front; `-r` replaces an existing copy.
+`-r` replaces an existing copy. You can still add `-g` to grant the microphone up front, but it is not required: the first-run screen asks for it. Open **MicBridge** from the launcher after installing and follow the two setup rows.
 
-### Enable the accessibility service
+### Enable the accessibility service manually
 
-Installing an APK kills the accessibility binding, so re-enable it after every `adb install`. Keep whatever stock services are already in the list (on this box `com.iwedia.ledmanager/...KeyEventMonitorService` and `com.klevico.monet/...LauncherAccessibilityService`) — replacing the list with only MicBridge will break the remote and launcher keys.
+Normally the in-app setup card takes you here; these commands are for headless or scripted installs. Installing an APK kills the accessibility binding, so re-enable it after every `adb install`. Keep whatever stock services are already in the list (on this box `com.iwedia.ledmanager/...KeyEventMonitorService` and `com.klevico.monet/...LauncherAccessibilityService`) — replacing the list with only MicBridge will break the remote and launcher keys.
 
 ```bash
 CUR=$(adb shell settings get secure enabled_accessibility_services | tr -d '\r')
@@ -506,6 +518,14 @@ Expected: the app opens its search screen if needed and the text appears in the 
 ```bash
 adb shell "am broadcast -a dev.dedsec.micbridge.TEST --es target com.zee5.aosp --es query 'the boys'"
 ```
+
+To see the card without speaking (and without the Jio overlay), add `--ez demo true`:
+
+```bash
+adb shell "am broadcast -a dev.dedsec.micbridge.TEST --es target org.smarttube.stable --es query 'hello' --ez demo true"
+```
+
+It plays the listening → searching → fade sequence and types nothing.
 
 The same log is written to `/sdcard/Android/data/dev.dedsec.micbridge/files/micbridge.log`.
 
