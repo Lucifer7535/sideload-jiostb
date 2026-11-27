@@ -426,9 +426,13 @@ Because the built-in package installer UI is disabled on the STB, install any An
 
 On the JHSD200 the remote's microphone only works in Jio/preset apps. In anything sideloaded (SmartTube, Nuvio, Kodi, Jellyfin, …) the mic opens the Jio voice overlay and the result is dropped. **MicBridge** fixes that without root.
 
-![MicBridge demo: the mic key is pressed in SmartTube, the Jio voice overlay appears, and "hello" lands in the search box](micbridge/docs/demo.gif)
+![MicBridge demo: the mic key is pressed in SmartTube, the listening card replaces the Jio screen, and "Hello world" lands in the search box](micbridge/docs/demo.gif)
 
-*Press mic in SmartTube → say "hello" → the text lands in the search box and results load.*
+*Recorded on a JHSD200 with a real remote press: mic key → listening card (the stock Jio screen is covered) → searching → SmartTube results for “Hello world”.*
+
+| SmartTube | Prime Video | Zee5 |
+| :---: | :---: | :---: |
+| ![SmartTube search results for "the boys"](micbridge/docs/screenshots/smarttube.png) | ![Prime Video search results for "the boys"](micbridge/docs/screenshots/prime-video.png) | ![Zee5 search results for "batman"](micbridge/docs/screenshots/zee5.png) |
 
 > [!TIP]
 > MicBridge now has its own repository with source, issues and release builds: **[github.com/Lucifer7535/micbridge](https://github.com/Lucifer7535/micbridge)**. The copy in [`micbridge/`](micbridge/) is kept in sync for convenience.
@@ -458,18 +462,18 @@ For every routed app the stock Jio screen is replaced by a full-screen card:
 - **Searching “…”** with the final query once the text stabilises.
 - It fades as soon as the text is typed or the app's search is launched, so it never covers the results.
 
-The card is an accessibility overlay: it cannot be focused or touched, so it never steals the mic key. The bars are decorative — Jio owns the microphone while listening, so MicBridge cannot read the audio level. If your Jio build only exposes the final text, you see the animation until the query appears. Jio/preset apps keep the stock overlay.
+The card is an accessibility overlay: it cannot be focused or touched, so it never steals the mic key. It is raised at full opacity on the mic key press itself, before the Jio window opens, so the stock assistant does not show through; if no Jio window ever appears, the card removes itself after about two seconds. The bars are decorative — Jio owns the microphone while listening, so MicBridge cannot read the audio level. If your Jio build only exposes the final text, you see the animation until the query appears. Jio/preset apps keep the stock overlay.
 
 ### Pick apps on the TV
 
 The settings app (in the launcher as **MicBridge**) is remote friendly. Choose **All apps** (default) or **Only selected apps** (a pure allowlist seeded from the current selection), then press OK on a row to toggle that app. Changes apply on the next mic press — no restart, no adb.
 
-The first time you open it, a setup card asks for the microphone and opens the firmware's settings for the one accessibility toggle. Afterwards it shows both statuses and can reopen either setting.
+The first time you open it, a setup card asks for the microphone and opens the firmware's settings for the one accessibility toggle. The button opens the Android TV settings app directly (`com.android.tv.settings`), because the Jio vendor settings app has no accessibility page; on this firmware **Accessibility** is under **Device Preferences**, and the card keeps that path visible while the switch is off. Afterwards it shows both statuses and can reopen either setting.
 
 The same APK also registers a handler for `RecognizerIntent.ACTION_RECOGNIZE_SPEECH`, which this firmware is missing entirely. That is what makes in-app mic buttons (such as SmartTube's search orb) work too.
 
 > [!NOTE]
-> The Jio voice overlay still starts on every press. The firmware always starts it, and hiding it would require root. On routed apps MicBridge covers it with its own card; Jio/preset apps keep stock behaviour.
+> The Jio voice overlay still starts on every press. The firmware always starts it, and hiding it would require root. On routed apps MicBridge covers it with its own card from the key press itself; Jio/preset apps keep stock behaviour.
 
 ### Install
 
