@@ -454,6 +454,15 @@ On the JHSD200 the remote's microphone only works in Jio/preset apps. In anythin
 
 Routing is global: every app gets the mic **except** the Jio presets (JioTV+, Hotstar, Netflix, Zee5, SonyLIV, Sun NXT, …, all `com.jio.*` / `com.jiostb.*` / `com.jiotv.*`), Settings, SystemUI, `com.iwedia.*`, the current launcher and the voice app. The presets are left alone by default because their own mic button already works, but you can tick them on in the on-TV settings screen; the system apps can never be enabled. TizenTube and Prime Video are handled through their search deep links; Prime's profile picker is answered automatically (it presses OK on the highlighted profile, i.e. the last one used) and stays covered by the MicBridge card. Everything else is handled — **including apps the Jio launcher added to `Settings.Global remote_app_list`** (TVExplorer, Shevery, …).
 
+### Open apps by voice
+
+Version 1.6 also turns the mic into a command box. Say **"open SmartTube"**, "launch Kodi", "run Nuvio" or "go to Settings" and the app comes to the front, from any screen the mic key reaches. A query can be chained: `open YouTube and search lofi beats`. Names come from the apps actually installed on the box, so newly sideloaded APKs work straight away; spacing and speech-recognition slips ("smart tube", "netflik") are tolerated and an ambiguous name is not guessed. Anything that is not a confident "open <installed app>" still goes to the current app as a search.
+
+Two switches in the MicBridge settings screen control this, both on by default:
+
+- **Open apps by voice** — the command grammar itself.
+- **Listen in every app** — also listen in apps that keep the stock mic (Jio presets, Settings, the launcher, …). There MicBridge stays silent: the Jio screen stays as it is and is replaced only when a command is recognised. Turn it off to use commands only in routed apps.
+
 ### The listening card
 
 For every routed app the stock Jio screen is replaced by a full-screen card:
@@ -464,9 +473,11 @@ For every routed app the stock Jio screen is replaced by a full-screen card:
 
 The card is an accessibility overlay: it cannot be focused or touched, so it never steals the mic key. It is raised at full opacity on the mic key press itself, before the Jio window opens, so the stock assistant does not show through; if no Jio window ever appears, the card removes itself after about two seconds. The bars are decorative — Jio owns the microphone while listening, so MicBridge cannot read the audio level. If your Jio build only exposes the final text, you see the animation until the query appears. Jio/preset apps keep the stock overlay.
 
+A recognised voice command switches the card to **Opening <app>** for about a second and a half; with a search tail it becomes **Searching “…”** in the launched app.
+
 ### Pick apps on the TV
 
-The settings app (in the launcher as **MicBridge**) is remote friendly. Choose **All apps** (default) or **Only selected apps** (a pure allowlist seeded from the current selection), then press OK on a row to toggle that app. Changes apply on the next mic press — no restart, no adb.
+The settings app (in the launcher as **MicBridge**) is remote friendly. Choose **All apps** (default) or **Only selected apps** (a pure allowlist seeded from the current selection), then press OK on a row to toggle that app. Changes apply on the next mic press — no restart, no adb. The **Voice commands** card above the list holds the two voice-command switches.
 
 The first time you open it, a setup card asks for the microphone and opens the firmware's settings for the one accessibility toggle. The button opens the Android TV settings app directly (`com.android.tv.settings`), because the Jio vendor settings app has no accessibility page; on this firmware **Accessibility** is under **Device Preferences**, and the card keeps that path visible while the switch is off. Afterwards it shows both statuses and can reopen either setting.
 
