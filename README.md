@@ -456,12 +456,14 @@ Routing is global: every app gets the mic **except** the Jio presets (JioTV+, Ho
 
 ### Open apps by voice
 
-Version 1.6 also turns the mic into a command box. Say **"open SmartTube"**, "launch Kodi", "run Nuvio" or "go to Settings" and the app comes to the front, from any screen the mic key reaches. A query can be chained: `open YouTube and search lofi beats`. Names come from the apps actually installed on the box, so newly sideloaded APKs work straight away; spacing and speech-recognition slips ("smart tube", "netflik") are tolerated and an ambiguous name is not guessed. Anything that is not a confident "open <installed app>" still goes to the current app as a search.
+Version 1.6 also turns the mic into a command box. Say **"open SmartTube"**, "launch Kodi", "run Nuvio" or "go to Settings" and the app comes to the front, from any screen the mic key reaches. A query can be chained: `open YouTube and search lofi beats`. Names come from the apps actually installed on the box, so newly sideloaded APKs work straight away; spacing and speech-recognition slips ("smart tube", "netflik", "tisan tube" for TizenTube) are tolerated and an ambiguous name is not guessed.
+
+A recognised command never falls through to a text field: when the spoken name matches no installed app (or several), the card says **App not installed** / **App name not recognised** and nothing is typed. Anything that is not a command still goes to the current app as a search.
 
 Two switches in the MicBridge settings screen control this, both on by default:
 
 - **Open apps by voice** — the command grammar itself.
-- **Listen in every app** — also listen in apps that keep the stock mic (Jio presets, Settings, the launcher, …). There MicBridge stays silent: the Jio screen stays as it is and is replaced only when a command is recognised. Turn it off to use commands only in routed apps.
+- **Listen in every app** — also listen in apps that keep the stock mic (Jio presets, Settings, the launcher, …). On the launcher the card replaces the Jio voice screen and that screen is closed afterwards; in the other Jio/preset apps MicBridge listens silently and hands anything that is not a command back to the stock assistant. Turn it off to use commands only in routed apps.
 
 ### The listening card
 
