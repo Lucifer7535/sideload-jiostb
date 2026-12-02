@@ -479,7 +479,7 @@ A recognised voice command switches the card to **Opening <app>** for about a se
 
 ### Pick apps on the TV
 
-The settings app (in the launcher as **MicBridge**) is remote friendly. Choose **All apps** (default) or **Only selected apps** (a pure allowlist seeded from the current selection), then press OK on a row to toggle that app. Changes apply on the next mic press — no restart, no adb. The **Voice commands** card above the list holds the two voice-command switches.
+The settings app (in the launcher as **MicBridge**) is remote friendly: one full-width row per option, with **UP/DOWN** to move and **OK** to activate. Choose **All apps** (default) or **Only selected apps** (a pure allowlist seeded from the current selection). In allowlist mode a **Choose apps** row opens a dedicated picker where **UP/DOWN** scrolls the list, **OK** toggles the focused app and **BACK** returns to Settings. Changes apply on the next mic press — no restart, no adb. The **Voice commands** section holds the two voice-command switches.
 
 The first time you open it, a setup card asks for the microphone and opens the firmware's settings for the one accessibility toggle. The button opens the Android TV settings app directly (`com.android.tv.settings`), because the Jio vendor settings app has no accessibility page; on this firmware **Accessibility** is under **Device Preferences**, and the card keeps that path visible while the switch is off. Afterwards it shows both statuses and can reopen either setting.
 
